@@ -38,12 +38,13 @@ module MaxPage
     end
 
     # Add a metric.
-    def metric(name, description: nil, verify: nil, &block)
+    def metric(name, description: nil, verify: nil, notify: true, &block)
       metric = Metric.new
       metric.name = name
       metric.description = description
       metric.verify = verify
       metric.block = block
+      metric.notify = notify
 
       if @current_group
         metric.group = @current_group
@@ -53,9 +54,10 @@ module MaxPage
       @metrics << metric
     end
 
-    def group(name=nil, &block)
+    def group(name=nil, notify: true, &block)
       group = Group.new
       group.name = name
+      group.notify = notify
       group.metrics = []
 
       @current_group = group
@@ -118,6 +120,51 @@ module MaxPage
       return @push_send_on || :only_failures if symbol.nil?
 
       @push_send_on = symbol
+    end
+
+    # How often the email may be sent (e.g. 24.hours), however often `rake maxpage:check` runs.
+    # Needs the history tables. Nil means: every run, as before.
+    def email_every(duration=nil)
+      return @email_every if duration.nil?
+
+      @email_every = duration
+    end
+
+    # :every_run (default) pushes on every run that has failures;
+    # :on_change pushes only when a metric starts failing or recovers (needs the history tables).
+    def push_mode(mode=nil)
+      return @push_mode || :every_run if mode.nil?
+
+      @push_mode = mode
+    end
+
+    # With push_mode :on_change, remind about metrics that keep failing (e.g. 6.hours). Nil: never.
+    def push_reminder_every(duration=nil)
+      return @push_reminder_every if duration.nil?
+
+      @push_reminder_every = duration
+    end
+
+    # How long events and samples are kept.
+    def history_retention(duration=nil)
+      return @history_retention || 30.days if duration.nil?
+
+      @history_retention = duration
+    end
+
+    # A value is sampled when it changes, or at least this often.
+    def history_sample_every(duration=nil)
+      return @history_sample_every || 1.hour if duration.nil?
+
+      @history_sample_every = duration
+    end
+
+    # Lets scripts read the JSON endpoints with `Authorization: Bearer <token>`,
+    # instead of going through `before_action`.
+    def api_token(token=nil)
+      return @api_token || ENV['MAXPAGE_API_TOKEN'] if token.nil?
+
+      @api_token = token
     end
   end
 end

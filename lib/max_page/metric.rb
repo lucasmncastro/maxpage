@@ -1,7 +1,17 @@
 module MaxPage
   class Metric
-    attr_accessor :name, :description, :verify, :group, :block
+    attr_accessor :name, :description, :verify, :group, :block, :notify
     attr_reader :value
+
+    # Identifies the metric across runs (history). Renaming a metric starts a new history.
+    def key
+      [group&.name, name].join('|')
+    end
+
+    # `notify: false` on the metric or on its group keeps it on the page, but never alerts.
+    def notify?
+      notify != false && (group.nil? || group.notify != false)
+    end
 
     def run
       @value = block.call

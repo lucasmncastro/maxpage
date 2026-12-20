@@ -6,6 +6,16 @@ module MaxPage
 
     protected
 
+    # `Authorization: Bearer <api_token>` on a JSON request, for scripts. Only the controllers
+    # that offer JSON opt in with `skip_before_action ..., if: :valid_api_token?`.
+    def valid_api_token?
+      expected = MaxPage.config.api_token
+      return false if expected.blank? || !request.format.json?
+
+      given = request.authorization.to_s.sub(/\ABearer\s+/i, '')
+      ActiveSupport::SecurityUtils.secure_compare(given, expected)
+    end
+
     def run_configured_before_action
       block = MaxPage.config.before_action
       instance_eval(&block) if block

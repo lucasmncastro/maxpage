@@ -5,6 +5,8 @@ class CreateMaxPagePushSubscriptions < ActiveRecord::Migration[5.0]
       t.string :p256dh, null: false
       t.string :auth, null: false
       t.string :user_agent
+      # Reserved for per-team pages: which page the device subscribed to.
+      t.string :page, null: false, default: 'default'
 
       t.timestamps
     end

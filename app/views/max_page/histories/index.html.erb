@@ -1,0 +1,104 @@
+<div class="bg-dark shadow-lg">
+  <div class="container pt-4 pb-3 text-white">
+    <h1>📜 History</h1>
+    <%= link_to '← Back to the status page', root_path, class: 'text-white-50' %>
+  </div>
+</div>
+
+<div class="container mt-4">
+  <% unless @available %>
+    <div class="alert alert-warning">
+      <strong>History is not set up yet.</strong>
+      Run <code>bin/rails max_page:install:migrations</code> and <code>bin/rails db:migrate</code>,
+      then schedule <code>rake maxpage:check</code>: every run is recorded here.
+    </div>
+  <% else %>
+    <% if @failing.any? %>
+      <div class="card card-default mb-3 border-warning">
+        <div class="card-header bg-warning text-white">Failing now</div>
+        <ul class="list-group list-group-flush">
+          <% @failing.each do |state| %>
+            <li class="list-group-item d-flex justify-content-between">
+              <span><%= state.group_name %><%= ' · ' if state.group_name %><strong><%= state.name %></strong></span>
+              <small class="text-muted">since <%= state.last_changed_at&.strftime('%b %d, %H:%M') %></small>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <%= form_with url: history_path, method: :get, local: true, class: 'row g-2 mb-3 align-items-end' do %>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="days">Period</label>
+        <%= select_tag :days, options_for_select(MaxPage::HistoriesController::DAYS.map { |d| ["Last #{d} day#{'s' if d > 1}", d] }, @days), class: 'form-select form-select-sm' %>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-0" for="group">Group</label>
+        <%= select_tag :group, options_for_select([['All groups', '']] + @group_options.map { |g| g ? [g, g] : ['(no group)', '-'] }, @group), class: 'form-select form-select-sm' %>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-0" for="metric">Metric</label>
+        <%= select_tag :metric, options_for_select([['All metrics', '']] + @metric_options.map { |s| [[s.group_name, s.name].compact.join(' · '), s.key] }, @metric_key), class: 'form-select form-select-sm' %>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="kind">Type</label>
+        <%= select_tag :kind, options_for_select([['All', ''], ['Failures', 'failed'], ['Recoveries', 'recovered']], @kind), class: 'form-select form-select-sm' %>
+      </div>
+      <div class="col-12 col-md-2">
+        <button class="btn btn-sm btn-dark">Filter</button>
+        <%= link_to 'Clear', history_path, class: 'btn btn-sm btn-link' %>
+      </div>
+    <% end %>
+
+    <div class="card card-default mb-3">
+      <div class="card-header">Events <small class="text-muted">(<%= @events.size %><%= '+' if @events.size >= MaxPage::HistoriesController::LIMIT %>)</small></div>
+      <% if @events.empty? %>
+        <div class="card-body text-muted">Nothing happened in this period. 🎉</div>
+      <% else %>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0 align-middle">
+            <tbody>
+              <% @events.each do |event| %>
+                <tr>
+                  <td class="text-nowrap text-muted small"><%= event.occurred_at.strftime('%b %d, %H:%M') %></td>
+                  <td>
+                    <% if event.kind == 'failed' %>
+                      <span class="badge bg-warning">failed</span>
+                    <% else %>
+                      <span class="badge bg-success">recovered</span>
+                    <% end %>
+                  </td>
+                  <td><%= event.group_name %><%= ' · ' if event.group_name %><strong><%= event.name %></strong></td>
+                  <td class="text-end"><code><%= event.value_json.to_s.truncate(40) %></code></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </div>
+
+    <% if @samples %>
+      <div class="card card-default mb-3">
+        <div class="card-header">Recorded values <small class="text-muted">(latest <%= @samples.size %>)</small></div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <tbody>
+              <% @samples.each do |sample| %>
+                <tr>
+                  <td class="text-nowrap text-muted small"><%= sample.checked_at.strftime('%b %d, %H:%M') %></td>
+                  <td><code><%= sample.value_json.to_s.truncate(60) %></code></td>
+                  <td class="text-end"><%= sample.ok ? '✅' : '⚠️' %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+</div>
+
+<style>
+  body { background: #f6f8fa; }
+</style>

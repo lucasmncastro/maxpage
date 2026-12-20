@@ -1,5 +1,7 @@
 MaxPage::Engine.routes.draw do
   get 'metrics/index', as: :metrics_index
+  get 'metrics', to: 'metrics#index', as: :metrics # also serves /metrics.json
+  get 'history', to: 'histories#index', as: :history # also serves /history.json
 
   get 'notifications', to: 'notifications#index', as: :notifications
   get 'service-worker.js', to: 'notifications#service_worker', as: :service_worker_notifications

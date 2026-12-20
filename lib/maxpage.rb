@@ -5,6 +5,9 @@ require "max_page/configuration"
 require "max_page/metric"
 require "max_page/group"
 require "max_page/push_notifier"
+require "max_page/checker"
+require "max_page/notifier"
+require "max_page/snapshot"
 
 module MaxPage
   class << self

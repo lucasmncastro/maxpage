@@ -12,13 +12,19 @@ module MaxPage
       def notify_failures(failed_metrics, config: MaxPage.config)
         return if failed_metrics.empty?
 
-        names = failed_metrics.map(&:name)
         deliver(
-          { title: config.warning_message,
-            body: "#{names.size} metric(s) need attention: #{names.first(3).join(', ')}#{' …' if names.size > 3}",
-            tag: 'maxpage-status' },
+          { title: config.warning_message, body: "Needs attention: #{describe(failed_metrics)}", tag: 'maxpage-status' },
           config: config
         )
+      end
+
+      # Short text for a notification: the names when few, otherwise a count per group.
+      def describe(metrics)
+        names = metrics.map(&:name)
+        return names.join(', ') if names.size <= 3
+
+        per_group = metrics.group_by { |m| m.group&.name || 'Other' }.map { |group, list| "#{group}: #{list.size}" }
+        "#{names.size} metrics (#{per_group.join(', ')})"
       end
 
       def notify_success(config: MaxPage.config)

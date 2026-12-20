@@ -10,16 +10,16 @@ module MaxPage
       all_metrics.each(&:run)
       
       # Filter only metrics with problems (that have verify and are not ok)
-      failed_metrics = all_metrics.select { |m| m.verify? && !m.ok? }
+      failed_metrics = all_metrics.select { |m| m.verify? && !m.ok? && m.notify? }
       
       # Group failed metrics by their group
       failed_metrics_without_group = failed_metrics.reject(&:group)
       failed_groups = config.groups.select do |group|
-        group.metrics.any? { |m| m.verify? && !m.ok? }
+        group.metrics.any? { |m| m.verify? && !m.ok? && m.notify? }
       end.map do |group|
         {
           name: group.name,
-          metrics: group.metrics.select { |m| m.verify? && !m.ok? }
+          metrics: group.metrics.select { |m| m.verify? && !m.ok? && m.notify? }
         }
       end
       
