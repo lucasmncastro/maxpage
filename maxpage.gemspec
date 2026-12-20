@@ -23,4 +23,5 @@ Gem::Specification.new do |spec|
   end
 
   spec.add_dependency "rails", ">= 5.0"
+  spec.add_dependency "web-push", "~> 3.0"
 end

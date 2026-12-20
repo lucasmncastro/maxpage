@@ -1,0 +1,153 @@
+<div class="bg-dark shadow-lg">
+  <div class="container pt-4 pb-3 text-white">
+    <h1>🔔 Notifications</h1>
+    <%= link_to '← Back to the status page', root_path, class: 'text-white-50' %>
+  </div>
+</div>
+
+<div class="container mt-4">
+  <% if @push_enabled %>
+    <div class="card card-default mb-3">
+      <div class="card-body"
+           id="push-panel"
+           data-service-worker-url="<%= service_worker_notifications_path %>"
+           data-scope="<%= root_path %>"
+           data-vapid-public-key="<%= MaxPage.config.vapid_public_key %>"
+           data-subscribe-url="<%= subscriptions_path %>"
+           data-unsubscribe-url="<%= subscriptions_path %>"
+           data-test-url="<%= ping_subscriptions_path %>">
+        <p class="mb-1">Get a notification on <strong>this device</strong> when a metric fails.</p>
+        <p class="text-muted small">
+          <%= pluralize(@devices_count, 'device') %> subscribed in total.
+        </p>
+
+        <div id="push-status" class="alert alert-secondary" role="status">Checking this device…</div>
+
+        <button id="push-subscribe" class="btn btn-success" hidden>Enable notifications</button>
+        <button id="push-test" class="btn btn-outline-secondary" hidden>Send a test</button>
+        <button id="push-unsubscribe" class="btn btn-outline-danger" hidden>Disable on this device</button>
+      </div>
+    </div>
+
+    <p class="text-muted small">
+      <strong>iPhone/iPad:</strong> open this page in Safari, tap <em>Share → Add to Home Screen</em>, then open it from the Home Screen and enable notifications (iOS 16.4+).
+    </p>
+  <% else %>
+    <div class="alert alert-warning">
+      <strong>Push notifications are not configured yet.</strong>
+      Generate the keys with <code>bundle exec rake maxpage:vapid_keys</code> and add them to
+      <code>config/initializers/maxpage.rb</code> (or the <code>MAXPAGE_VAPID_PUBLIC_KEY</code> /
+      <code>MAXPAGE_VAPID_PRIVATE_KEY</code> environment variables). See the
+      <a href="https://github.com/lucasmncastro/maxpage" target="_blank" rel="noopener">README</a>.
+    </div>
+  <% end %>
+</div>
+
+<% if @push_enabled %>
+<script>
+(function () {
+  var panel = document.getElementById('push-panel');
+  var statusBox = document.getElementById('push-status');
+  var btn = {
+    subscribe: document.getElementById('push-subscribe'),
+    test: document.getElementById('push-test'),
+    unsubscribe: document.getElementById('push-unsubscribe')
+  };
+  var csrf = document.querySelector('meta[name="csrf-token"]');
+
+  function show(kind, text, buttons) {
+    statusBox.className = 'alert alert-' + kind;
+    statusBox.textContent = text;
+    Object.keys(btn).forEach(function (k) { btn[k].hidden = buttons.indexOf(k) === -1; btn[k].disabled = false; });
+  }
+
+  function request(method, url, body) {
+    return fetch(url, {
+      method: method,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf ? csrf.content : '' },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      if (!res.ok) throw new Error('Server answered ' + res.status);
+      return res.status === 204 || res.status === 201 ? null : res.json();
+    });
+  }
+
+  function urlBase64ToUint8Array(base64) {
+    var padding = '='.repeat((4 - base64.length % 4) % 4);
+    var raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+  }
+
+  function currentSubscription() {
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      return reg ? reg.pushManager.getSubscription() : null;
+    });
+  }
+
+  function refresh() {
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      if (isIOS && !standalone) return show('warning', 'On iPhone/iPad, add this page to the Home Screen first and open it from there.', []);
+      return show('danger', 'This browser does not support push notifications.', []);
+    }
+    if (Notification.permission === 'denied') {
+      return show('danger', 'Notifications are blocked for this site. Allow them in the browser settings and reload.', []);
+    }
+
+    return currentSubscription().then(function (sub) {
+      if (sub) show('success', '✅ This device is subscribed.', ['test', 'unsubscribe']);
+      else show('secondary', 'This device is not subscribed.', ['subscribe']);
+    });
+  }
+
+  function fail(error) {
+    show('danger', 'Something went wrong: ' + error.message, ['subscribe']);
+  }
+
+  btn.subscribe.addEventListener('click', function () {
+    btn.subscribe.disabled = true;
+    Notification.requestPermission().then(function (permission) {
+      if (permission !== 'granted') return;
+      return navigator.serviceWorker.register(panel.dataset.serviceWorkerUrl, { scope: panel.dataset.scope })
+        .then(function () { return navigator.serviceWorker.ready; })
+        .then(function (reg) {
+          return reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(panel.dataset.vapidPublicKey)
+          });
+        })
+        .then(function (sub) { return request('POST', panel.dataset.subscribeUrl, sub.toJSON()); });
+    }).then(refresh).catch(fail);
+  });
+
+  btn.unsubscribe.addEventListener('click', function () {
+    btn.unsubscribe.disabled = true;
+    currentSubscription().then(function (sub) {
+      if (!sub) return;
+      var endpoint = sub.endpoint;
+      return sub.unsubscribe().then(function () { return request('DELETE', panel.dataset.unsubscribeUrl, { endpoint: endpoint }); });
+    }).then(refresh).catch(fail);
+  });
+
+  btn.test.addEventListener('click', function () {
+    btn.test.disabled = true;
+    currentSubscription().then(function (sub) {
+      return request('POST', panel.dataset.testUrl, { endpoint: sub.endpoint });
+    }).then(function (result) {
+      show(result.sent > 0 ? 'success' : 'warning',
+           result.sent > 0 ? '📨 Test sent — it should arrive in a few seconds.' : 'The push service rejected the test. Try subscribing again.',
+           ['test', 'unsubscribe']);
+    }).catch(fail);
+  });
+
+  refresh();
+})();
+</script>
+<% end %>
+
+<style>
+  body { background: #f6f8fa; }
+</style>

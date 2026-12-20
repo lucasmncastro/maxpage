@@ -86,5 +86,38 @@ module MaxPage
 
       @email_send_on = symbol
     end
+
+    # Web Push (phone notifications). Generate the keys with `rake maxpage:vapid_keys`.
+    def vapid_public_key(key=nil)
+      return @vapid_public_key || ENV['MAXPAGE_VAPID_PUBLIC_KEY'] if key.nil?
+
+      @vapid_public_key = key
+    end
+
+    def vapid_private_key(key=nil)
+      return @vapid_private_key || ENV['MAXPAGE_VAPID_PRIVATE_KEY'] if key.nil?
+
+      @vapid_private_key = key
+    end
+
+    # Contact for the push services: a "mailto:" or "https://" URL.
+    def vapid_subject(subject=nil)
+      if subject.nil?
+        return @vapid_subject || ENV['MAXPAGE_VAPID_SUBJECT'] || (email_to ? "mailto:#{email_to}" : nil)
+      end
+
+      @vapid_subject = subject
+    end
+
+    def push_enabled?
+      vapid_public_key.present? && vapid_private_key.present? && vapid_subject.present?
+    end
+
+    # When to push from `rake maxpage:check`: :always, :only_failures or :never.
+    def push_send_on(symbol=nil)
+      return @push_send_on || :only_failures if symbol.nil?
+
+      @push_send_on = symbol
+    end
   end
 end

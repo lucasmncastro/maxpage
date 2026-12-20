@@ -1,0 +1,14 @@
+module MaxPage
+  # A browser/phone that asked to receive status notifications (Web Push).
+  class PushSubscription < ApplicationRecord
+    validates :endpoint, :p256dh, :auth, presence: true
+    validates :endpoint, uniqueness: true
+
+    # Same device subscribing twice only refreshes its keys.
+    def self.register!(endpoint:, p256dh:, auth:, user_agent: nil)
+      subscription = find_or_initialize_by(endpoint: endpoint)
+      subscription.update!(p256dh: p256dh, auth: auth, user_agent: user_agent)
+      subscription
+    end
+  end
+end

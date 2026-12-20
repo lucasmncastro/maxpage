@@ -1,0 +1,28 @@
+// MaxPage service worker: shows the push notifications sent by `rake maxpage:check`.
+self.addEventListener('install', function () { self.skipWaiting(); });
+self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });
+
+self.addEventListener('push', function (event) {
+  var data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
+
+  event.waitUntil(self.registration.showNotification(data.title || 'MaxPage', {
+    body: data.body || '',
+    tag: data.tag || 'maxpage-status',
+    renotify: true,
+    icon: data.icon || '<%= icon_notifications_path(format: :svg) %>',
+    data: { url: data.url || self.registration.scope }
+  }));
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var url = (event.notification.data && event.notification.data.url) || self.registration.scope;
+
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
+    for (var i = 0; i < windows.length; i++) {
+      if (windows[i].url.indexOf(self.registration.scope) === 0 && 'focus' in windows[i]) return windows[i].focus();
+    }
+    return self.clients.openWindow(url);
+  }));
+});

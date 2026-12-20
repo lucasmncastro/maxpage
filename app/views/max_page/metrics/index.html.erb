@@ -15,6 +15,9 @@
       <h1>
         <%= @message %>
       </h1>
+      <% if @push_enabled %>
+        <%= link_to '🔔 Notifications', notifications_path, class: 'text-white-50' %>
+      <% end %>
     </div>
   </div>
   

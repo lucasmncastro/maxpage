@@ -1,8 +1,10 @@
+require "web-push"
 require "max_page/version"
 require "max_page/engine"
 require "max_page/configuration"
 require "max_page/metric"
 require "max_page/group"
+require "max_page/push_notifier"
 
 module MaxPage
   class << self

@@ -252,6 +252,42 @@ Or with cron:
 0 * * * * cd /path/to/app && bundle exec rake maxpage:check RAILS_ENV=production
 ```
 
+### Phone notifications (Web Push)
+
+Besides email, __Max__ can push a notification to your phone when a metric fails. It uses the standard [Web Push](https://developer.mozilla.org/docs/Web/API/Push_API) protocol, so there is no app to install and no third-party service: people subscribe from a panel at `/status/notifications`.
+
+1. Install the engine's migration and migrate:
+
+```bash
+$ bin/rails max_page:install:migrations
+$ bin/rails db:migrate
+```
+
+2. Generate the VAPID keys (once) and put them in your initializer:
+
+```bash
+$ bundle exec rake maxpage:vapid_keys
+```
+
+```ruby
+MaxPage.setup do
+  vapid_public_key  '<PUBLIC-KEY>'      # or MAXPAGE_VAPID_PUBLIC_KEY
+  vapid_private_key '<PRIVATE-KEY>'     # or MAXPAGE_VAPID_PRIVATE_KEY (keep it secret)
+  vapid_subject     'mailto:you@example.com' # or MAXPAGE_VAPID_SUBJECT (defaults to email_to)
+  push_send_on      :only_failures      # :always, :only_failures (default) or :never
+end
+```
+
+3. Open `/status/notifications` on your phone and tap __Enable notifications__. Use __Send a test__ to check it works.
+
+From now on `rake maxpage:check` pushes to every subscribed device (and removes devices that unsubscribed). Schedule it as described above.
+
+Notes:
+* The panel is protected by the same `before_action` block as the status page.
+* __iPhone/iPad (iOS 16.4+):__ open the panel in Safari, choose _Share → Add to Home Screen_, and enable notifications from the installed app.
+* Browsers require __HTTPS__ for push (except on `localhost`).
+* Changing the VAPID keys invalidates every subscribed device.
+
 ## Examples
 
 ### Health status
