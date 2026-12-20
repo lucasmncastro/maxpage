@@ -1,3 +1,8 @@
+require "active_support"
+require "active_support/core_ext/numeric/time"
+require "active_support/core_ext/object/blank"
+require "active_support/core_ext/object/json"
+require "active_support/core_ext/string/inflections"
 require "web-push"
 require "max_page/version"
 require "max_page/engine"
