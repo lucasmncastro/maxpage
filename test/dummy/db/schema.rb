@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_01_01_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_01_01_000002) do
   create_table "max_page_deliveries", force: :cascade do |t|
     t.string "channel", null: false
     t.datetime "sent_at", precision: nil, null: false
@@ -41,6 +41,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_01_01_000001) do
     t.datetime "updated_at", precision: nil, null: false
     t.text "value_json"
     t.index ["key"], name: "index_max_page_metric_states_on_key", unique: true
+  end
+
+  create_table "max_page_mutes", force: :cascade do |t|
+    t.datetime "created_at", precision: nil, null: false
+    t.string "level", null: false
+    t.datetime "muted_until", precision: nil
+    t.integer "push_subscription_id", null: false
+    t.string "target", limit: 255
+    t.datetime "updated_at", precision: nil, null: false
+    t.index ["push_subscription_id"], name: "index_max_page_mutes_on_push_subscription_id"
   end
 
   create_table "max_page_push_subscriptions", force: :cascade do |t|

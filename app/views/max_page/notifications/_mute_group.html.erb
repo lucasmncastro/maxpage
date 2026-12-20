@@ -1,0 +1,21 @@
+<% silent = local_assigns.fetch(:silent, false) %>
+<li class="list-group-item" data-mute-group="<%= name.to_s %>" data-mute-has-group="<%= name.nil? ? 'no' : 'yes' %>">
+  <div class="form-check form-switch">
+    <input class="form-check-input" type="checkbox" role="switch" data-mute-level="group" data-mute-target="<%= name.to_s %>"
+           id="mute-g-<%= name.to_s.parameterize %>" checked <%= 'disabled' if silent %>>
+    <label class="form-check-label fw-semibold" for="mute-g-<%= name.to_s.parameterize %>"><%= label %></label>
+    <% if silent %><small class="text-muted"> · off for everyone (<code>notify: false</code>)</small><% end %>
+  </div>
+  <div class="ms-4 mt-1">
+    <% metrics.each do |metric| %>
+      <% off = silent || metric.notify == false %>
+      <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" role="switch" data-mute-level="metric" data-mute-target="<%= metric.key %>"
+               id="mute-m-<%= metric.key.parameterize %>" checked <%= 'disabled' if off %>>
+        <label class="form-check-label small" for="mute-m-<%= metric.key.parameterize %>">
+          <%= metric.name %><% if !silent && metric.notify == false %> <span class="text-muted">· off for everyone</span><% end %>
+        </label>
+      </div>
+    <% end %>
+  </div>
+</li>

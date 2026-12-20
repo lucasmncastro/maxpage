@@ -1,6 +1,8 @@
 module MaxPage
   # A browser/phone that asked to receive status notifications (Web Push).
   class PushSubscription < ApplicationRecord
+    has_many :mutes, class_name: 'MaxPage::Mute', dependent: :delete_all
+
     validates :endpoint, :p256dh, :auth, presence: true
     validates :endpoint, uniqueness: true
 

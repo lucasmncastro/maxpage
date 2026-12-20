@@ -10,6 +10,10 @@ MaxPage::Engine.routes.draw do
 
   post 'subscriptions', to: 'subscriptions#create', as: :subscriptions
   delete 'subscriptions', to: 'subscriptions#destroy'
+  get 'mutes', to: 'mutes#index', as: :mutes
+  post 'mutes', to: 'mutes#create'
+  delete 'mutes', to: 'mutes#destroy'
+
   post 'subscriptions/ping', to: 'subscriptions#ping', as: :ping_subscriptions
 
   root 'metrics#index'

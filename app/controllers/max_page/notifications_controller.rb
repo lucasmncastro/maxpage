@@ -10,6 +10,9 @@ module MaxPage
       @title = [MaxPage.config.title, 'Notifications'].compact.join(' · ')
       @push_enabled = MaxPage.config.push_enabled?
       @devices_count = PushSubscription.count if @push_enabled
+      @mutes_enabled = Mute.available?
+      @groups = MaxPage.config.groups
+      @metrics_without_group = MaxPage.config.metrics.reject(&:group)
     end
 
     def service_worker

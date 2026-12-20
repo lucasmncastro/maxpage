@@ -15,7 +15,8 @@
            data-vapid-public-key="<%= MaxPage.config.vapid_public_key %>"
            data-subscribe-url="<%= subscriptions_path %>"
            data-unsubscribe-url="<%= subscriptions_path %>"
-           data-test-url="<%= ping_subscriptions_path %>">
+           data-test-url="<%= ping_subscriptions_path %>"
+           data-mutes-url="<%= mutes_path %>">
         <p class="mb-1">Get a notification on <strong>this device</strong> when a metric fails.</p>
         <p class="text-muted small">
           <%= pluralize(@devices_count, 'device') %> subscribed in total.
@@ -28,6 +29,31 @@
         <button id="push-unsubscribe" class="btn btn-outline-danger" hidden>Disable on this device</button>
       </div>
     </div>
+
+    <% if @mutes_enabled %>
+      <div class="card card-default mb-3" id="mute-panel" hidden>
+        <div class="card-header">What this device receives</div>
+        <div class="card-body border-bottom">
+          <div id="snooze-status" class="small mb-2"></div>
+          <span class="small text-muted me-1">Snooze everything:</span>
+          <button class="btn btn-sm btn-outline-secondary" data-snooze="60">1 h</button>
+          <button class="btn btn-sm btn-outline-secondary" data-snooze="480">8 h</button>
+          <button class="btn btn-sm btn-outline-secondary" data-snooze="1440">24 h</button>
+          <button class="btn btn-sm btn-link" id="snooze-resume" hidden>Resume now</button>
+        </div>
+        <ul class="list-group list-group-flush">
+          <% if @metrics_without_group.any? %>
+            <%= render 'mute_group', name: nil, label: 'No group', metrics: @metrics_without_group %>
+          <% end %>
+          <% @groups.each do |group| %>
+            <%= render 'mute_group', name: group.name, label: group.name, metrics: group.metrics, silent: group.notify == false %>
+          <% end %>
+        </ul>
+        <div class="card-footer small text-muted">
+          Applies only to this device. Everything still shows on the status page and in the history.
+        </div>
+      </div>
+    <% end %>
 
     <p class="text-muted small">
       <strong>iPhone/iPad:</strong> open this page in Safari, tap <em>Share → Add to Home Screen</em>, then open it from the Home Screen and enable notifications (iOS 16.4+).
@@ -100,7 +126,77 @@
     return currentSubscription().then(function (sub) {
       if (sub) show('success', '✅ This device is subscribed.', ['test', 'unsubscribe']);
       else show('secondary', 'This device is not subscribed.', ['subscribe']);
+      loadMutes();
     });
+  }
+
+  // ---- per-device muting -------------------------------------------------
+  var mutePanel = document.getElementById('mute-panel');
+  var snoozeStatus = document.getElementById('snooze-status');
+  var resumeBtn = document.getElementById('snooze-resume');
+
+  function endpointNow() {
+    return currentSubscription().then(function (sub) { return sub ? sub.endpoint : null; });
+  }
+
+  function loadMutes() {
+    if (!mutePanel) return;
+    endpointNow().then(function (endpoint) {
+      mutePanel.hidden = !endpoint;
+      if (!endpoint) return;
+      return fetch(panel.dataset.mutesUrl + '?endpoint=' + encodeURIComponent(endpoint), { credentials: 'same-origin' })
+        .then(function (res) { if (!res.ok) throw new Error('Server answered ' + res.status); return res.json(); })
+        .then(function (data) { applyMutes(data.mutes); });
+    }).catch(function () { /* the toggles just stay as they are */ });
+  }
+
+  function applyMutes(mutes) {
+    var mutedGroups = {}, mutedMetrics = {}, snooze = null;
+    mutes.forEach(function (m) {
+      if (m.level === 'all') snooze = m;
+      if (m.level === 'group') mutedGroups[m.target] = true;
+      if (m.level === 'metric') mutedMetrics[m.target] = true;
+    });
+
+    mutePanel.querySelectorAll('[data-mute-level="group"]').forEach(function (box) {
+      if (box.dataset.silent) return;
+      box.checked = !mutedGroups[box.dataset.muteTarget];
+    });
+    mutePanel.querySelectorAll('[data-mute-level="metric"]').forEach(function (box) {
+      if (box.dataset.locked) return;
+      var group = box.closest('[data-mute-group]').dataset.muteGroup;
+      var groupMuted = !!mutedGroups[group];
+      box.checked = !groupMuted && !mutedMetrics[box.dataset.muteTarget];
+      if (!box.hasAttribute('data-originally-disabled')) box.disabled = groupMuted;
+    });
+
+    if (snooze) {
+      snoozeStatus.textContent = snooze.until ? '😴 Snoozed until ' + new Date(snooze.until).toLocaleString() : '😴 Snoozed';
+    } else {
+      snoozeStatus.textContent = 'Receiving notifications.';
+    }
+    resumeBtn.hidden = !snooze;
+  }
+
+  function sendMute(method, level, target, minutes) {
+    return endpointNow().then(function (endpoint) {
+      return request(method, panel.dataset.mutesUrl, { endpoint: endpoint, level: level, target: target, minutes: minutes });
+    }).then(loadMutes);
+  }
+
+  if (mutePanel) {
+    // Remember which switches the server rendered as disabled (silenced for everyone).
+    mutePanel.querySelectorAll('input[disabled]').forEach(function (box) { box.setAttribute('data-originally-disabled', ''); box.dataset.silent = '1'; box.dataset.locked = '1'; box.checked = false; });
+
+    mutePanel.addEventListener('change', function (event) {
+      var box = event.target;
+      if (!box.dataset.muteLevel) return;
+      sendMute(box.checked ? 'DELETE' : 'POST', box.dataset.muteLevel, box.dataset.muteTarget).catch(fail);
+    });
+    mutePanel.querySelectorAll('[data-snooze]').forEach(function (button) {
+      button.addEventListener('click', function () { sendMute('POST', 'all', null, button.dataset.snooze).catch(fail); });
+    });
+    resumeBtn.addEventListener('click', function () { sendMute('DELETE', 'all', null).catch(fail); });
   }
 
   function fail(error) {

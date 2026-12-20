@@ -48,6 +48,8 @@ module MaxPage
       send_on = @config.push_send_on
       return ['Push sending is disabled (push_send_on: :never)'] if send_on == :never
 
+      @mutes = Mute.available? ? Mute.active(@now).group_by(&:push_subscription_id) : {}
+
       if @config.push_mode == :on_change
         return push_on_change if Checker.available?
 
@@ -58,40 +60,64 @@ module MaxPage
       push_every_run(send_on)
     end
 
+    # What this device did not mute.
+    def visible(metrics, subscription)
+      mutes = @mutes[subscription.id] || []
+      metrics.reject { |metric| mutes.any? { |mute| mute.covers?(metric) } }
+    end
+
+    def snoozed?(subscription)
+      (@mutes[subscription.id] || []).any? { |mute| mute.level == 'all' }
+    end
+
     def push_every_run(send_on)
       return ['✓ All metrics are OK. No push sent (push_send_on: :only_failures)'] unless worth_sending?(send_on)
 
-      result = if @report.notifiable_failed.any?
-        PushNotifier.notify_failures(@report.notifiable_failed, config: @config)
-      else
-        PushNotifier.notify_success(config: @config)
+      failing_somewhere = @report.notifiable_failed.any?
+      result = PushNotifier.deliver_each(PushSubscription.all, config: @config) do |subscription|
+        next nil if snoozed?(subscription)
+
+        if failing_somewhere
+          failing = visible(@report.notifiable_failed, subscription)
+          next nil if failing.empty? # everything that is failing is muted on this device
+
+          { title: @config.warning_message, body: "Needs attention: #{PushNotifier.describe(failing)}", tag: 'maxpage-status' }
+        else
+          { title: @config.success_message, body: 'All metrics are OK.', tag: 'maxpage-status' }
+        end
       end
       [push_line(result)]
     end
 
     def push_on_change
-      new_failures = @report.newly_failed
-      recovered = @report.recovered
-      reminders = @report.reminders
-      return ['✓ No changes since the last run. No push sent (push_mode: :on_change)'] if (new_failures + recovered + reminders).empty?
+      announced = @report.newly_failed + @report.recovered + @report.reminders
+      return ['✓ No changes since the last run. No push sent (push_mode: :on_change)'] if announced.empty?
 
-      parts = []
-      parts << "New: #{PushNotifier.describe(new_failures)}" if new_failures.any?
-      parts << "Recovered: #{PushNotifier.describe(recovered)}" if recovered.any?
-      parts << "Still failing: #{PushNotifier.describe(reminders)}" if reminders.any?
-      still_failing = @report.notifiable_failed.any?
+      result = PushNotifier.deliver_each(PushSubscription.all, config: @config) do |subscription|
+        next nil if snoozed?(subscription)
 
-      result = PushNotifier.deliver(
-        { title: still_failing ? @config.warning_message : @config.success_message,
-          body: parts.join(' · '), tag: 'maxpage-status' },
-        config: @config
-      )
-      Checker.mark_notified(new_failures + reminders, now: @now)
+        new_failures = visible(@report.newly_failed, subscription)
+        recovered = visible(@report.recovered, subscription)
+        reminders = visible(@report.reminders, subscription)
+        next nil if (new_failures + recovered + reminders).empty?
+
+        parts = []
+        parts << "New: #{PushNotifier.describe(new_failures)}" if new_failures.any?
+        parts << "Recovered: #{PushNotifier.describe(recovered)}" if recovered.any?
+        parts << "Still failing: #{PushNotifier.describe(reminders)}" if reminders.any?
+        still_failing = visible(@report.notifiable_failed, subscription).any?
+
+        { title: still_failing ? @config.warning_message : @config.success_message, body: parts.join(' · '), tag: 'maxpage-status' }
+      end
+
+      Checker.mark_notified(@report.newly_failed + @report.reminders, now: @now)
       [push_line(result)]
     end
 
     def push_line(result)
-      "✓ Push notification: #{result.sent} sent, #{result.removed} expired removed, #{result.failed} failed"
+      line = "✓ Push notification: #{result.sent} sent, #{result.removed} expired removed, #{result.failed} failed"
+      line += ", #{result.skipped} muted" if result.skipped.to_i > 0
+      line
     end
   end
 end
