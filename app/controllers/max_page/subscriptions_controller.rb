@@ -8,7 +8,8 @@ module MaxPage
         endpoint: params[:endpoint].to_s,
         p256dh: params.dig(:keys, :p256dh).to_s,
         auth: params.dig(:keys, :auth).to_s,
-        user_agent: request.user_agent.to_s.first(255)
+        user_agent: request.user_agent.to_s.first(255),
+        page: @page.name
       )
       head :created
     rescue ActiveRecord::RecordInvalid => e
@@ -26,7 +27,7 @@ module MaxPage
       return head :not_found unless subscription.exists?
 
       result = PushNotifier.deliver(
-        { title: MaxPage.config.title || 'MaxPage', body: 'Test notification: your phone is subscribed. 🐶', tag: 'maxpage-test' },
+        { title: @page.title || 'MaxPage', body: 'Test notification: your phone is subscribed. 🐶', tag: 'maxpage-test' },
         subscriptions: subscription
       )
       render json: { sent: result.sent, removed: result.removed, failed: result.failed }

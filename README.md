@@ -288,6 +288,36 @@ Notes:
 * Browsers require __HTTPS__ for push (except on `localhost`).
 * Changing the VAPID keys invalidates every subscribed device.
 
+### Pages for teams
+
+When one status page is not for everybody, create a page per team. Each page shows only its metrics and has its own URL, history, JSON, push subscribers and email:
+
+```ruby
+MaxPage.setup do
+  group 'Delayed Job' do ... end
+  group 'Billing' do ... end
+  metric 'Health check', verify: true do ... end   # not in any group
+
+  page :infra, title: 'Infra', groups: ['Delayed Job'], metrics: ['Health check'],
+               email_to: 'infra@example.com'
+
+  page :money do
+    title 'Money'
+    groups 'Billing'
+    email_to 'finance@example.com'
+    before_action { head :forbidden unless current_user&.finance? }  # runs after the global before_action
+    api_token ENV['MONEY_API_TOKEN']                                  # optional: replaces the global token for this page's JSON
+  end
+end
+```
+
+* `/status` keeps showing __everything__ (and links to the teams); a team is at `/status/pages/infra`, with `/status/pages/infra/notifications`, `/history` and `/metrics.json` under it.
+* `groups` brings a whole group; `metrics` picks metrics by name (handy for the ones outside any group). A group or metric can be on more than one page.
+* A phone subscribes to the page where it enables notifications and only hears about that page's metrics. The same phone can subscribe to several pages.
+* With `email_to` a page gets its own email, with only its metrics (and its own `email_every` pace). The main page keeps using the global `email_to`.
+* `before_action` of a page runs __after__ the global one, so the global login still applies.
+* The history keeps one record per metric, so a metric on two pages has a single history.
+
 ## Examples
 
 ### Health status

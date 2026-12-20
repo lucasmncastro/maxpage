@@ -2,8 +2,9 @@ module MaxPage
   # The status as plain data, for the JSON endpoint. By default it reads what the last
   # `rake maxpage:check` recorded (cheap to poll); `live: true` runs the metrics now.
   class Snapshot
-    def initialize(config: MaxPage.config, live: false)
+    def initialize(config: MaxPage.config, page: nil, live: false)
       @config = config
+      @page = page || config.default_page
       @live = live || !Checker.available?
     end
 
@@ -12,7 +13,7 @@ module MaxPage
     end
 
     def as_json(*)
-      metrics = @config.metrics
+      metrics = @page.selected_metrics
       metrics.each(&:run) if live?
       states = live? ? {} : MetricState.where(key: metrics.map(&:key)).index_by(&:key)
 
@@ -22,7 +23,8 @@ module MaxPage
       {
         status: entries.all? { |e| e[:ok] != false } ? 'ok' : 'warning',
         message: entries.all? { |e| e[:ok] != false } ? @config.success_message : @config.warning_message,
-        title: @config.title,
+        page: @page.name,
+        title: @page.title,
         source: live? ? 'live' : 'recorded',
         checked_at: checked,
         failing: entries.count { |e| e[:ok] == false },

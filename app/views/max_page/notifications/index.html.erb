@@ -1,6 +1,6 @@
 <div class="bg-dark shadow-lg">
   <div class="container pt-4 pb-3 text-white">
-    <h1>🔔 Notifications</h1>
+    <h1>🔔 Notifications<%= " · #{@page.title}" unless @page.default? %></h1>
     <%= link_to '← Back to the status page', root_path, class: 'text-white-50' %>
   </div>
 </div>
@@ -11,7 +11,7 @@
       <div class="card-body"
            id="push-panel"
            data-service-worker-url="<%= service_worker_notifications_path %>"
-           data-scope="<%= root_path %>"
+           data-scope="<%= root_path.end_with?('/') ? root_path : "#{root_path}/" %>"
            data-vapid-public-key="<%= MaxPage.config.vapid_public_key %>"
            data-subscribe-url="<%= subscriptions_path %>"
            data-unsubscribe-url="<%= subscriptions_path %>"

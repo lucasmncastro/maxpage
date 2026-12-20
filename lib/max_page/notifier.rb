@@ -25,22 +25,34 @@ module MaxPage
       end
     end
 
+    # One email per page that has a recipient (the main page uses `email_to`).
     def email
-      send_on = @config.email_send_on
-      return ['Email sending is disabled (email_send_on: :never)'] if send_on == :never
-      return ['✓ All metrics are OK. No email sent (email_send_on: :only_failures)'] unless worth_sending?(send_on)
+      @config.all_pages.flat_map { |page| email_for(page) }
+    end
 
+    def email_for(page)
+      return [] if page.email_to.blank?
+
+      label = page.default? ? '' : " [#{page.name}]"
+      failed = @report.notifiable_failed.select { |metric| page.includes?(metric) }
+      send_on = @config.email_send_on
+      return ["Email sending is disabled (email_send_on: :never)#{label}"] if send_on == :never
+
+      worth = send_on == :always || failed.any?
+      return ["✓ All metrics are OK. No email sent (email_send_on: :only_failures)#{label}"] unless worth
+
+      channel = page.default? ? 'email' : "email:#{page.name}"
       every = @config.email_every
-      if every && Checker.available? && Delivery.recent?('email', every, now: @now)
-        return ["Email skipped: one was sent less than #{every.inspect} ago (email_every)"]
+      if every && Checker.available? && Delivery.recent?(channel, every, now: @now)
+        return ["Email skipped: one was sent less than #{every.inspect} ago (email_every)#{label}"]
       end
 
-      MaxPage::StatusMailer.status_report.deliver_now
-      Delivery.create!(channel: 'email', sent_at: @now) if Checker.available?
+      MaxPage::StatusMailer.status_report(page.default? ? nil : page.name).deliver_now
+      Delivery.create!(channel: channel, sent_at: @now) if Checker.available?
 
-      status = @report.notifiable_failed.empty? ? @config.success_message : @config.warning_message
-      lines = ["✓ Status report email sent to #{@config.email_to}", "  Status: #{status}"]
-      lines << "  Failed metrics: #{@report.notifiable_failed.count}" if @report.notifiable_failed.any?
+      status = failed.empty? ? @config.success_message : @config.warning_message
+      lines = ["✓ Status report email sent to #{page.email_to}#{label}", "  Status: #{status}"]
+      lines << "  Failed metrics: #{failed.count}" if failed.any?
       lines
     end
 
@@ -60,10 +72,25 @@ module MaxPage
       push_every_run(send_on)
     end
 
-    # What this device did not mute.
+    # The page this device subscribed to (nil if it was removed from the configuration).
+    def page_of(subscription)
+      @config.find_page(subscription.page)
+    end
+
+    def in_page(metrics, subscription)
+      page = page_of(subscription)
+      page ? metrics.select { |metric| page.includes?(metric) } : []
+    end
+
+    # What happened on this device's page and it did not mute.
     def visible(metrics, subscription)
       mutes = @mutes[subscription.id] || []
-      metrics.reject { |metric| mutes.any? { |mute| mute.covers?(metric) } }
+      in_page(metrics, subscription).reject { |metric| mutes.any? { |mute| mute.covers?(metric) } }
+    end
+
+    def tag_for(subscription)
+      page = page_of(subscription)
+      page.nil? || page.default? ? 'maxpage-status' : "maxpage-status-#{page.name}"
     end
 
     def snoozed?(subscription)
@@ -73,17 +100,16 @@ module MaxPage
     def push_every_run(send_on)
       return ['✓ All metrics are OK. No push sent (push_send_on: :only_failures)'] unless worth_sending?(send_on)
 
-      failing_somewhere = @report.notifiable_failed.any?
       result = PushNotifier.deliver_each(PushSubscription.all, config: @config) do |subscription|
-        next nil if snoozed?(subscription)
+        next nil if snoozed?(subscription) || page_of(subscription).nil?
 
-        if failing_somewhere
+        if in_page(@report.notifiable_failed, subscription).any?
           failing = visible(@report.notifiable_failed, subscription)
-          next nil if failing.empty? # everything that is failing is muted on this device
+          next nil if failing.empty? # everything that is failing here is muted on this device
 
-          { title: @config.warning_message, body: "Needs attention: #{PushNotifier.describe(failing)}", tag: 'maxpage-status' }
-        else
-          { title: @config.success_message, body: 'All metrics are OK.', tag: 'maxpage-status' }
+          { title: @config.warning_message, body: "Needs attention: #{PushNotifier.describe(failing)}", tag: tag_for(subscription) }
+        elsif send_on == :always
+          { title: @config.success_message, body: 'All metrics are OK.', tag: tag_for(subscription) }
         end
       end
       [push_line(result)]
@@ -107,7 +133,7 @@ module MaxPage
         parts << "Still failing: #{PushNotifier.describe(reminders)}" if reminders.any?
         still_failing = visible(@report.notifiable_failed, subscription).any?
 
-        { title: still_failing ? @config.warning_message : @config.success_message, body: parts.join(' · '), tag: 'maxpage-status' }
+        { title: still_failing ? @config.warning_message : @config.success_message, body: parts.join(' · '), tag: tag_for(subscription) }
       end
 
       Checker.mark_notified(@report.newly_failed + @report.reminders, now: @now)

@@ -1,9 +1,10 @@
 module MaxPage
   class Configuration
-    attr_reader :metrics, :groups
+    attr_reader :metrics, :groups, :pages
 
     def initialize
       @groups = []
+      @pages = []
       @metrics = []
       @success_message = "It's all right!"
       @warning_message = "Something is wrong!"
@@ -66,6 +67,40 @@ module MaxPage
       @current_group = nil
 
       @groups << group
+    end
+
+    # A page for a team: `page :infra, title: 'Infra', groups: ['Redis'], email_to: 'infra@example.com'`,
+    # or with a block that uses the same options as methods (plus `before_action`).
+    def page(name, title: nil, groups: nil, metrics: nil, email_to: nil, &block)
+      slug = name.to_s
+      raise ArgumentError, "Invalid page name #{slug.inspect}: use letters, digits, - and _" unless slug.match?(Page::SLUG)
+      raise ArgumentError, "#{slug.inspect} is reserved for the main page" if slug == Page::DEFAULT
+      raise ArgumentError, "Page #{slug.inspect} is already defined" if @pages.any? { |p| p.name == slug }
+
+      page = Page.new(slug, self)
+      page.title(title) if title
+      page.groups(*groups) if groups
+      page.metrics(*metrics) if metrics
+      page.email_to(email_to) if email_to
+      page.instance_eval(&block) if block
+
+      @pages << page
+      page
+    end
+
+    # The main page: every metric.
+    def default_page
+      @default_page ||= Page.new(Page::DEFAULT, self)
+    end
+
+    def all_pages
+      [default_page] + @pages
+    end
+
+    def find_page(name)
+      return default_page if name.blank? || name.to_s == Page::DEFAULT
+
+      @pages.find { |page| page.name == name.to_s }
     end
 
     # Same method to set and get the email recipient.

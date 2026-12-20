@@ -9,7 +9,7 @@ module MaxPage
     LIMIT = 500
 
     def index
-      @title = [MaxPage.config.title, 'History'].compact.join(' · ')
+      @title = [@page.title, 'History'].compact.join(' · ')
       @available = Checker.available?
       return render_unavailable unless @available
 
@@ -18,13 +18,16 @@ module MaxPage
       @metric_key = params[:metric].presence
       @kind = Event::KINDS.include?(params[:kind]) ? params[:kind] : nil
 
+      page_keys = @page.default? ? nil : @page.keys
       events = Event.where('occurred_at >= ?', @days.days.ago)
+      events = events.where(metric_key: page_keys) if page_keys
       events = events.where(group_name: @group == '-' ? nil : @group) if @group
       events = events.where(metric_key: @metric_key) if @metric_key
       events = events.where(kind: @kind) if @kind
       @events = events.order(occurred_at: :desc, id: :desc).limit(LIMIT)
 
       states = MetricState.order(:group_name, :name)
+      states = states.where(key: page_keys) if page_keys
       @failing = states.where(ok: false).order(:last_changed_at)
       @metric_options = states
       @group_options = states.distinct.pluck(:group_name)

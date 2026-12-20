@@ -7,12 +7,12 @@ module MaxPage
     skip_after_action :verify_same_origin_request, only: :service_worker, raise: false
 
     def index
-      @title = [MaxPage.config.title, 'Notifications'].compact.join(' · ')
+      @title = [@page.title, 'Notifications'].compact.join(' · ')
       @push_enabled = MaxPage.config.push_enabled?
-      @devices_count = PushSubscription.count if @push_enabled
+      @devices_count = PushSubscription.for_page(@page.name).count if @push_enabled
       @mutes_enabled = Mute.available?
-      @groups = MaxPage.config.groups
-      @metrics_without_group = MaxPage.config.metrics.reject(&:group)
+      @groups = @page.selected_groups
+      @metrics_without_group = @page.loose_metrics
     end
 
     def service_worker
@@ -23,10 +23,10 @@ module MaxPage
 
     def manifest
       render json: {
-        name: MaxPage.config.title || 'MaxPage',
-        short_name: MaxPage.config.title || 'MaxPage',
+        name: @page.title || 'MaxPage',
+        short_name: @page.title || 'MaxPage',
         start_url: root_path,
-        scope: root_path,
+        scope: root_path.end_with?('/') ? root_path : "#{root_path}/",
         display: 'standalone',
         background_color: '#f6f8fa',
         theme_color: '#198754',

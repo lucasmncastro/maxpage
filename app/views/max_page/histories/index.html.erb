@@ -1,6 +1,6 @@
 <div class="bg-dark shadow-lg">
   <div class="container pt-4 pb-3 text-white">
-    <h1>📜 History</h1>
+    <h1>📜 History<%= " · #{@page.title}" unless @page.default? %></h1>
     <%= link_to '← Back to the status page', root_path, class: 'text-white-50' %>
   </div>
 </div>

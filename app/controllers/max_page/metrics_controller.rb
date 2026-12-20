@@ -7,15 +7,15 @@ module MaxPage
     def index
       respond_to do |format|
         format.html { load_page }
-        format.json { render json: Snapshot.new(live: params[:live].present?) }
+        format.json { render json: Snapshot.new(page: @page, live: params[:live].present?) }
       end
     end
 
     private
 
     def load_page
-      @title = MaxPage.config.title
-      @metrics = MaxPage.config.metrics
+      @title = @page.title
+      @metrics = @page.selected_metrics
       @metrics.each &:run
       @alright = @metrics.map(&:ok?).all? true
       if @alright
@@ -23,8 +23,9 @@ module MaxPage
       else
         @message = MaxPage.config.warning_message
       end
-      @metrics_without_group = @metrics.reject(&:group)
-      @groups = MaxPage.config.groups
+      @metrics_without_group = @page.loose_metrics
+      @groups = @page.selected_groups
+      @other_pages = @page.default? ? MaxPage.config.pages : []
       @push_enabled = MaxPage.config.push_enabled?
       @history_enabled = Checker.available?
     end

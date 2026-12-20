@@ -25,6 +25,14 @@
   </div>
   
   <div class="container mt-4">
+    <% if @other_pages.present? %>
+      <p class="small text-muted mb-3">
+        Teams:
+        <% @other_pages.each do |other| %>
+          <%= link_to other.title, root_path(page: other.name), class: 'me-2' %>
+        <% end %>
+      </p>
+    <% end %>
     <% if @metrics_without_group.any? %>
       <div class="card card-default mb-3">
         <ul class="list-group list-group-flush">
