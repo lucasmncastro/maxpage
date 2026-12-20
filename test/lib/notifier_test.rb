@@ -93,6 +93,22 @@ module MaxPage
       assert_equal 2, ActionMailer::Base.deliveries.size
     end
 
+    test "email is limited to once a day by default" do
+      configure
+      @healthy = false
+      tick(Time.utc(2026, 1, 1, 8))
+      tick(Time.utc(2026, 1, 1, 9))
+      assert_equal 1, ActionMailer::Base.deliveries.size
+    end
+
+    test "email_every false emails on every run" do
+      configure { email_every false }
+      @healthy = false
+      tick(Time.utc(2026, 1, 1, 8))
+      tick(Time.utc(2026, 1, 1, 9))
+      assert_equal 2, ActionMailer::Base.deliveries.size
+    end
+
     test "email does not include metrics with notify: false" do
       configure { metric("Noisy", verify: true, notify: false) { false } }
       @healthy = true

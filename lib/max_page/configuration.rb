@@ -7,6 +7,7 @@ module MaxPage
       @metrics = []
       @success_message = "It's all right!"
       @warning_message = "Something is wrong!"
+      @email_every = 24.hours
     end
 
     # Same method to set and get the title.
@@ -122,12 +123,16 @@ module MaxPage
       @push_send_on = symbol
     end
 
-    # How often the email may be sent (e.g. 24.hours), however often `rake maxpage:check` runs.
-    # Needs the history tables. Nil means: every run, as before.
+    # How often the email may be sent, however often `rake maxpage:check` runs. Default: 24.hours.
+    # Use `email_every false` to send on every run. Needs the history tables (without them
+    # there is nothing to remember the last email with, so it is sent on every run).
     def email_every(duration=nil)
-      return @email_every if duration.nil?
+      return @email_every = duration if !duration.nil?
 
-      @email_every = duration
+      value = @email_every
+      return nil if value == false || value.to_i.zero?
+
+      value
     end
 
     # :every_run (default) pushes on every run that has failures;
