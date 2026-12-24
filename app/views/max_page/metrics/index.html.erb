@@ -16,10 +16,10 @@
         <%= @message %>
       </h1>
       <% if @history_enabled %>
-        <%= link_to '📜 History', history_path, class: 'text-white-50 me-3' %>
+        <%= link_to '📜 History', history_path, class: 'text-white fw-semibold me-3' %>
       <% end %>
       <% if @push_enabled %>
-        <%= link_to '🔔 Notifications', notifications_path, class: 'text-white-50' %>
+        <%= link_to '🔔 Notifications', notifications_path, class: 'text-white fw-semibold' %>
       <% end %>
     </div>
   </div>
